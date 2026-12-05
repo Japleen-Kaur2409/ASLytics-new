@@ -1,0 +1,62 @@
+// Tester feedback on signed captions. Entries stay in this browser (chrome.storage.local)
+// until the tester exports them to a file; nothing is sent anywhere.
+
+export interface FeedbackEntry {
+  /** ISO time the feedback was given. */
+  at: string;
+  videoId: string;
+  /** Seconds into the video. */
+  time: number;
+  english: string;
+  /** The glosses that were signed, space-separated. */
+  gloss: string;
+  source: "model" | "lookup";
+  rating: "up" | "down";
+  /** What the tester says the gloss should have been (optional, thumbs-down only). */
+  correction?: string;
+}
+
+const KEY = "aslytics-feedback";
+
+/** Tidy a typed correction: upper-case sign names, keep the lower-case fs- fingerspelling prefix. */
+export function normalizeCorrection(text: string): string {
+  return text
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((token) => (/^fs-/i.test(token) ? "fs-" + token.slice(3).toUpperCase() : token.toUpperCase()))
+    .join(" ");
+}
+
+/** One JSON object per line, the format training/text2gloss/merge_feedback.py reads. */
+export function toJsonLines(entries: FeedbackEntry[]): string {
+  return entries.map((e) => JSON.stringify(e)).join("\n") + (entries.length ? "\n" : "");
+}
+
+export async function loadFeedback(): Promise<FeedbackEntry[]> {
+  const stored = await chrome.storage.local.get(KEY);
+  return Array.isArray(stored[KEY]) ? (stored[KEY] as FeedbackEntry[]) : [];
+}
+
+/** Append one entry; resolves to the new total. */
+export async function saveFeedback(entry: FeedbackEntry): Promise<number> {
+  const all = await loadFeedback();
+  all.push(entry);
+  await chrome.storage.local.set({ [KEY]: all });
+  return all.length;
+}
+
+/** Save all feedback as a .jsonl file through the browser's normal download. */
+export async function exportFeedback(): Promise<number> {
+  const all = await loadFeedback();
+  if (all.length === 0) return 0;
+  const url = URL.createObjectURL(new Blob([toJsonLines(all)], { type: "application/x-ndjson" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `aslytics-feedback-${new Date().toISOString().slice(0, 10)}.jsonl`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return all.length;
+}

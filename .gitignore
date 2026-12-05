@@ -37,3 +37,7 @@ training/**/onnx_model/
 extension/public/models/
 extension/public/ort/
 training/**/onnx_merged/
+
+# Tester feedback exports (contain caption text)
+training/**/feedback*/
+training/**/feedback*.jsonl

@@ -1,6 +1,7 @@
 // Content script: adds the signing overlay to YouTube watch pages.
 
 import { fetchCaptions, visibleCaptionText, watchCaptionRequests, type Caption } from "./captions";
+import { exportFeedback, loadFeedback, normalizeCorrection, saveFeedback, type FeedbackEntry } from "./feedback";
 import type { Sequence } from "./landmarks";
 import { Lexicon } from "./lexicon";
 import { Renderer } from "./renderer";
@@ -8,7 +9,7 @@ import { framePosition, Signer, type Signed } from "./signer";
 
 const WIDTH = 240;
 // Shrink the figure on short windows so the overlay never runs off the top.
-const HEIGHT = Math.max(140, Math.min(280, window.innerHeight - 230));
+const HEIGHT = Math.max(140, Math.min(280, window.innerHeight - 280));
 
 let signer: Signer | null = null;
 let session: Session | null = null;
@@ -51,6 +52,10 @@ class Session {
   private stopped = false;
   private glossing = false;
   private modelUnavailable = false;
+  /** What is being signed right now, so feedback can be attached to it. */
+  private current: { english: string; signed: Signed } | null = null;
+  private feedbackNote = document.createElement("span");
+  private exportButton = document.createElement("button");
 
   constructor(private videoId: string, private signerRef: Signer) {
     this.root.id = "aslytics-overlay";
@@ -69,7 +74,7 @@ class Session {
     header.append(close);
     this.glossLine.style.cssText = "padding:4px 10px;min-height:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
     this.status.style.cssText = "padding:0 10px 8px;color:#666;font-size:11px";
-    this.root.append(header, this.renderer.canvas, this.glossLine, this.status);
+    this.root.append(header, this.renderer.canvas, this.glossLine, this.status, this.buildFeedbackBar());
     document.body.append(this.root);
     void this.start();
   }
@@ -114,6 +119,7 @@ class Session {
     }
 
     if (signed?.sequence) {
+      this.current = { english: this.captions ? this.captions[captionAt(this.captions, video.currentTime)].text : this.live.text, signed };
       this.rest = signed.sequence;
       this.glossLine.textContent = signed.glosses.join(" ");
       if (this.captions) {
@@ -148,6 +154,102 @@ class Session {
       }
       batch.forEach((text, k) => this.signerRef.setModelGloss(text, reply.glosses![k] ?? ""));
     });
+  }
+
+  /** Thumbs up / down, an optional correction, and export of everything collected so far. */
+  private buildFeedbackBar(): HTMLElement {
+    const bar = document.createElement("div");
+    bar.style.cssText = "padding:6px 10px 8px;border-top:1px solid #ddd";
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:6px";
+    const buttonCss = "border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer;font-size:12px;padding:2px 7px";
+    const button = (label: string, title: string): HTMLButtonElement => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.style.cssText = buttonCss;
+      return b;
+    };
+    const up = button("👍", "This signing looks right");
+    const down = button("👎", "This signing looks wrong");
+    this.feedbackNote.style.cssText = "flex:1;color:#666;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+    this.exportButton.style.cssText = buttonCss;
+    this.exportButton.title = "Save your feedback as a file";
+    row.append(up, down, this.feedbackNote, this.exportButton);
+
+    const form = document.createElement("div");
+    form.style.cssText = "display:none;margin-top:6px";
+    const english = document.createElement("div");
+    english.style.cssText = "color:#444;font-size:11px;margin-bottom:4px";
+    const input = document.createElement("input");
+    input.placeholder = "Correct gloss, e.g. BATHROOM WHERE (optional)";
+    input.setAttribute("aria-label", "Correct gloss");
+    input.style.cssText = "width:100%;box-sizing:border-box;font:12px system-ui,sans-serif;padding:4px 6px;border:1px solid #bbb;border-radius:6px";
+    const save = button("Save", "Save this feedback");
+    save.style.marginTop = "4px";
+    form.append(english, input, save);
+    // Keep typing away from YouTube's keyboard shortcuts (space, k, f, ...).
+    for (const type of ["keydown", "keyup", "keypress"] as const) input.addEventListener(type, (e) => e.stopPropagation());
+
+    let pending: Omit<FeedbackEntry, "rating" | "correction"> | null = null;
+    const snapshot = (): Omit<FeedbackEntry, "rating" | "correction"> | null => {
+      const video = document.querySelector<HTMLVideoElement>("video.html5-main-video");
+      if (!this.current || !this.current.english) return null;
+      return {
+        at: new Date().toISOString(),
+        videoId: this.videoId,
+        time: Math.round((video?.currentTime ?? 0) * 10) / 10,
+        english: this.current.english,
+        gloss: this.current.signed.glosses.join(" "),
+        source: this.current.signed.source,
+      };
+    };
+    const record = (entry: FeedbackEntry): void => {
+      saveFeedback(entry).then(
+        (count) => this.showFeedbackCount(count, "Saved"),
+        () => (this.feedbackNote.textContent = "Could not save"),
+      );
+    };
+    up.onclick = () => {
+      const base = snapshot();
+      if (!base) return void (this.feedbackNote.textContent = "Nothing signed yet");
+      form.style.display = "none";
+      record({ ...base, rating: "up" });
+    };
+    down.onclick = () => {
+      pending = snapshot();
+      if (!pending) return void (this.feedbackNote.textContent = "Nothing signed yet");
+      english.textContent = `"${pending.english}" → ${pending.gloss}`;
+      input.value = "";
+      form.style.display = "block";
+      input.focus();
+    };
+    const submit = (): void => {
+      if (!pending) return;
+      const correction = normalizeCorrection(input.value);
+      record({ ...pending, rating: "down", ...(correction ? { correction } : {}) });
+      pending = null;
+      form.style.display = "none";
+    };
+    save.onclick = submit;
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submit();
+    });
+    this.exportButton.onclick = () => {
+      exportFeedback().then(
+        (count) => (this.feedbackNote.textContent = count ? `Exported ${count}` : "No feedback yet"),
+        () => (this.feedbackNote.textContent = "Could not export"),
+      );
+    };
+    loadFeedback().then((all) => this.showFeedbackCount(all.length, ""), () => this.showFeedbackCount(0, ""));
+    bar.append(row, form);
+    return bar;
+  }
+
+  private showFeedbackCount(count: number, note: string): void {
+    this.feedbackNote.textContent = note;
+    this.exportButton.textContent = `Export (${count})`;
   }
 
   stop(): void {

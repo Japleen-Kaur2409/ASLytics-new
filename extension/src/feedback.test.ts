@@ -11,7 +11,7 @@ describe("feedback", () => {
   it("writes one JSON object per line", () => {
     const entry: FeedbackEntry = {
       at: "2026-12-05T00:00:00.000Z", videoId: "abc", time: 1.5, captionStart: 1.2, english: "Where is the bathroom?",
-      gloss: "BATHROOM WHERE", source: "model", rating: "up",
+      gloss: "BATHROOM WHERE", source: "model", rating: "up", signer: true,
     };
     const lines = toJsonLines([entry, { ...entry, rating: "down", correction: "WHERE BATHROOM" }]).trimEnd().split("\n");
     expect(lines).toHaveLength(2);

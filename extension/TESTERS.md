@@ -39,6 +39,8 @@ It works best on slow, plainly spoken videos. Fast or technical speech comes out
 
 Under the avatar:
 
+- **I sign ASL** — tick this once if you sign ASL. Only feedback from signers is used
+  to train the model; everyone else's is still read for bugs and timing problems.
 - **👍** the signing for this caption looks right.
 - **👎** it looks wrong. The video pauses and a box opens showing the English and the signs. If you know ASL
   gloss, type what it should have been (for example `BATHROOM WHERE`; write
@@ -53,6 +55,6 @@ Corrections from people who sign ASL are what improve the model. If you do not s
 ## What is stored
 
 Each rating stores the YouTube video ID, the time in the video, the caption text, the
-signs shown, your rating and your correction. It stays in your browser until you press
+signs shown, your rating, your correction and whether "I sign ASL" was ticked. It stays in your browser until you press
 Export. Nothing is uploaded, and the extension makes no network requests of its own.
 Removing the extension deletes the stored feedback.

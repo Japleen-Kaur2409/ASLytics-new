@@ -1,7 +1,7 @@
 // Content script: adds the signing overlay to YouTube watch pages.
 
 import { fetchCaptions, visibleCaptionText, watchCaptionRequests, type Caption } from "./captions";
-import { exportFeedback, loadFeedback, normalizeCorrection, saveFeedback, type FeedbackEntry } from "./feedback";
+import { exportFeedback, loadFeedback, loadIsSigner, normalizeCorrection, saveFeedback, saveIsSigner, type FeedbackEntry } from "./feedback";
 import type { Sequence } from "./landmarks";
 import { Lexicon } from "./lexicon";
 import { Renderer } from "./renderer";
@@ -9,7 +9,7 @@ import { framePosition, Signer, type Signed } from "./signer";
 
 const WIDTH = 240;
 // Shrink the figure on short windows so the overlay never runs off the top.
-const HEIGHT = Math.max(140, Math.min(280, window.innerHeight - 280));
+const HEIGHT = Math.max(140, Math.min(280, window.innerHeight - 300));
 
 let signer: Signer | null = null;
 let session: Session | null = null;
@@ -193,6 +193,16 @@ class Session {
     // Keep typing away from YouTube's keyboard shortcuts (space, k, f, ...).
     for (const type of ["keydown", "keyup", "keypress"] as const) input.addEventListener(type, (e) => e.stopPropagation());
 
+    // Ratings from people who do not sign are kept but not used to train the model.
+    const signerLabel = document.createElement("label");
+    signerLabel.style.cssText = "display:flex;align-items:center;gap:5px;margin-top:6px;color:#444;font-size:11px;cursor:pointer";
+    const signerBox = document.createElement("input");
+    signerBox.type = "checkbox";
+    signerBox.style.margin = "0";
+    signerLabel.append(signerBox, "I sign ASL");
+    loadIsSigner().then((value) => (signerBox.checked = value), () => undefined);
+    signerBox.onchange = () => void saveIsSigner(signerBox.checked).catch(() => undefined);
+
     let pending: Omit<FeedbackEntry, "rating" | "correction"> | null = null;
     let resume = false;
     const snapshot = (): Omit<FeedbackEntry, "rating" | "correction"> | null => {
@@ -206,6 +216,7 @@ class Session {
         english: this.current.english,
         gloss: this.current.signed.glosses.join(" "),
         source: this.current.signed.source,
+        signer: signerBox.checked,
       };
     };
     const record = (entry: FeedbackEntry): void => {
@@ -252,7 +263,7 @@ class Session {
       );
     };
     loadFeedback().then((all) => this.showFeedbackCount(all.length, ""), () => this.showFeedbackCount(0, ""));
-    bar.append(row, form);
+    bar.append(row, form, signerLabel);
     return bar;
   }
 

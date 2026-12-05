@@ -8,6 +8,9 @@ gloss-model caption becomes (english, gloss as signed). A thumbs-down without a
 correction, or a thumbs-up on the word-by-word fallback, teaches the model nothing
 and is only counted. Corrections using signs the dictionary does not have are
 rejected and listed, so they can be fixed by hand.
+
+Only feedback from testers who ticked "I sign ASL" is used, unless
+--include-non-signers is given. Read the output before training on it.
 """
 
 from __future__ import annotations
@@ -25,7 +28,7 @@ def unknown_tokens(gloss: str, signs: set[str]) -> list[str]:
     return [t for t in gloss.split() if t not in signs and not (t.startswith("fs-") and len(t) > 3)]
 
 
-def merge(entries: list[dict], signs: set[str]) -> tuple[list[dict], Counter, list[dict]]:
+def merge(entries: list[dict], signs: set[str], include_non_signers: bool = False) -> tuple[list[dict], Counter, list[dict]]:
     """Returns (pairs, counts by outcome, rejected entries). Later entries win; corrections beat thumbs-up."""
     chosen: dict[str, tuple[int, str]] = {}  # english -> (priority, gloss)
     counts: Counter = Counter()
@@ -36,6 +39,9 @@ def merge(entries: list[dict], signs: set[str]) -> tuple[list[dict], Counter, li
         correction = str(entry.get("correction", "")).strip()
         if not english or rating not in ("up", "down"):
             counts["malformed"] += 1
+            continue
+        if entry.get("signer") is not True and not include_non_signers:
+            counts["skipped: tester does not sign ASL"] += 1
             continue
         if rating == "down" and correction:
             priority, gloss, kind = 2, correction, "correction"
@@ -60,6 +66,7 @@ def main() -> None:
     parser.add_argument("files", nargs="+", type=Path, help="feedback .jsonl files exported by testers")
     parser.add_argument("--out", type=Path, default=Path("feedback_pairs.jsonl"))
     parser.add_argument("--lexicon", type=Path, default=DEFAULT_LEXICON, help="lexicon.json listing the signs the extension has")
+    parser.add_argument("--include-non-signers", action="store_true", help="also use feedback from testers who did not tick 'I sign ASL'")
     args = parser.parse_args()
 
     signs = set(json.loads(args.lexicon.read_text())["signs"])
@@ -71,7 +78,7 @@ def main() -> None:
                     entries.append(json.loads(line))
                 except json.JSONDecodeError:
                     entries.append({})
-    pairs, counts, rejected = merge(entries, signs)
+    pairs, counts, rejected = merge(entries, signs, args.include_non_signers)
     args.out.write_text("".join(json.dumps(p, ensure_ascii=False) + "\n" for p in pairs))
 
     print(f"{len(entries)} feedback entries from {len(args.files)} file(s) -> {len(pairs)} training pairs in {args.out}")

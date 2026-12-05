@@ -14,11 +14,22 @@ export interface FeedbackEntry {
   gloss: string;
   source: "model" | "lookup";
   rating: "up" | "down";
+  /** True when the tester ticked "I sign ASL". Only these entries are used for training by default. */
+  signer: boolean;
   /** What the tester says the gloss should have been (optional, thumbs-down only). */
   correction?: string;
 }
 
 const KEY = "aslytics-feedback";
+const SIGNER_KEY = "aslytics-signer";
+
+export async function loadIsSigner(): Promise<boolean> {
+  return (await chrome.storage.local.get(SIGNER_KEY))[SIGNER_KEY] === true;
+}
+
+export async function saveIsSigner(value: boolean): Promise<void> {
+  await chrome.storage.local.set({ [SIGNER_KEY]: value });
+}
 
 /** Tidy a typed correction: upper-case sign names, keep the lower-case fs- fingerspelling prefix. */
 export function normalizeCorrection(text: string): string {

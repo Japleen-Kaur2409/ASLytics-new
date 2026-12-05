@@ -7,6 +7,8 @@ export interface FeedbackEntry {
   videoId: string;
   /** Seconds into the video. */
   time: number;
+  /** Start time of the caption this is about, so it can be matched back to the caption track. */
+  captionStart: number;
   english: string;
   /** The glosses that were signed, space-separated. */
   gloss: string;

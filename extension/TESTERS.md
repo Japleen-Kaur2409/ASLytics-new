@@ -40,7 +40,7 @@ It works best on slow, plainly spoken videos. Fast or technical speech comes out
 Under the avatar:
 
 - **👍** the signing for this caption looks right.
-- **👎** it looks wrong. A box opens showing the English and the signs. If you know ASL
+- **👎** it looks wrong. The video pauses and a box opens showing the English and the signs. If you know ASL
   gloss, type what it should have been (for example `BATHROOM WHERE`; write
   fingerspelled words as `fs-KERRI`) and press **Save**. You can also press Save with
   the box empty.

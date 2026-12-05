@@ -53,7 +53,7 @@ class Session {
   private glossing = false;
   private modelUnavailable = false;
   /** What is being signed right now, so feedback can be attached to it. */
-  private current: { english: string; signed: Signed } | null = null;
+  private current: { english: string; start: number; signed: Signed } | null = null;
   private feedbackNote = document.createElement("span");
   private exportButton = document.createElement("button");
 
@@ -119,7 +119,8 @@ class Session {
     }
 
     if (signed?.sequence) {
-      this.current = { english: this.captions ? this.captions[captionAt(this.captions, video.currentTime)].text : this.live.text, signed };
+      const shown = this.captions ? this.captions[captionAt(this.captions, video.currentTime)] : { text: this.live.text, start: this.live.since };
+      this.current = { english: shown.text, start: shown.start, signed };
       this.rest = signed.sequence;
       this.glossLine.textContent = signed.glosses.join(" ");
       if (this.captions) {
@@ -193,6 +194,7 @@ class Session {
     for (const type of ["keydown", "keyup", "keypress"] as const) input.addEventListener(type, (e) => e.stopPropagation());
 
     let pending: Omit<FeedbackEntry, "rating" | "correction"> | null = null;
+    let resume = false;
     const snapshot = (): Omit<FeedbackEntry, "rating" | "correction"> | null => {
       const video = document.querySelector<HTMLVideoElement>("video.html5-main-video");
       if (!this.current || !this.current.english) return null;
@@ -200,6 +202,7 @@ class Session {
         at: new Date().toISOString(),
         videoId: this.videoId,
         time: Math.round((video?.currentTime ?? 0) * 10) / 10,
+        captionStart: Math.round(this.current.start * 10) / 10,
         english: this.current.english,
         gloss: this.current.signed.glosses.join(" "),
         source: this.current.signed.source,
@@ -221,6 +224,10 @@ class Session {
       pending = snapshot();
       if (!pending) return void (this.feedbackNote.textContent = "Nothing signed yet");
       english.textContent = `"${pending.english}" → ${pending.gloss}`;
+      // Hold the video on this caption while the tester writes, so the correction is about what they see.
+      const video = document.querySelector<HTMLVideoElement>("video.html5-main-video");
+      resume = !!video && !video.paused;
+      if (resume) video!.pause();
       input.value = "";
       form.style.display = "block";
       input.focus();
@@ -231,6 +238,8 @@ class Session {
       record({ ...pending, rating: "down", ...(correction ? { correction } : {}) });
       pending = null;
       form.style.display = "none";
+      if (resume) void document.querySelector<HTMLVideoElement>("video.html5-main-video")?.play();
+      resume = false;
     };
     save.onclick = submit;
     input.addEventListener("keydown", (e) => {

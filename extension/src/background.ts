@@ -1,18 +1,27 @@
-// Extension background worker: owns the gloss model so it is loaded once, not per tab.
+// Extension background worker: keeps one hidden offscreen page alive to run the gloss model.
+// The model cannot run here: onnxruntime loads its runtime with import(), which Chrome
+// forbids in service workers. An offscreen page is an ordinary page, so it can.
 
-import { loadGlossModel, type Glosser } from "./glossModel";
+const OFFSCREEN = "offscreen.html";
+let creating: Promise<void> | null = null;
 
-let glosser: Promise<Glosser> | null = null;
+async function ensureOffscreen(): Promise<void> {
+  if (await chrome.offscreen.hasDocument()) return;
+  creating ??= chrome.offscreen
+    .createDocument({
+      url: OFFSCREEN,
+      reasons: [chrome.offscreen.Reason.WORKERS],
+      justification: "Runs the on-device English to ASL gloss model.",
+    })
+    .finally(() => (creating = null));
+  await creating;
+}
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type !== "aslytics-gloss" || !Array.isArray(message.texts)) return false;
-  glosser ??= loadGlossModel(chrome.runtime.getURL("models/"), chrome.runtime.getURL("ort/"));
-  glosser
-    .then((run) => run(message.texts as string[]))
-    .then((glosses) => sendResponse({ glosses }))
-    .catch((err) => {
-      glosser = null; // allow a retry on the next request
-      sendResponse({ error: String(err) });
-    });
+  ensureOffscreen()
+    .then(() => chrome.runtime.sendMessage({ type: "aslytics-gloss-run", texts: message.texts }))
+    .then((reply) => sendResponse(reply ?? { error: "no reply from the gloss model page" }))
+    .catch((err) => sendResponse({ error: String(err) }));
   return true; // keep the channel open for the async reply
 });

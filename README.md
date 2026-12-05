@@ -14,7 +14,7 @@ Both run inside the extension on the viewer's machine. Nothing here is a substit
 | Milestone | State |
 |---|---|
 | 1. Dataset pipeline (`pipeline/`) | Code done. Sign dictionary build in progress; How2Sign build not yet run. |
-| 2. Extension, avatar, dictionary baseline | Overlay, captions, stitching, 3D stick figure, and the trained English → gloss model running in the background worker (verified in a browser demo page, about 0.2 s per sentence; not yet run as an installed extension). Word lookup is the fallback until a caption is glossed. No VRM avatar, no fingerspelling. |
+| 2. Extension, avatar, dictionary baseline | Overlay, captions, stitching, 3D stick figure, and the trained English → gloss model running in a hidden offscreen page of the installed extension (verified in Chrome on a YouTube video; Chrome does not let the background worker load the model runtime). Word lookup is the fallback until a caption is glossed. No VRM avatar, no fingerspelling. |
 | 3. End-to-end model | Not started |
 | 4. Evaluation | Not started |
 

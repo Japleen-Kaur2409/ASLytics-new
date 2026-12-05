@@ -13,6 +13,10 @@ document.querySelector("#stage")!.append(renderer.canvas);
 
 const lexicon = await Lexicon.load("/lexicon/");
 const signer = new Signer(lexicon);
+const params = new URLSearchParams(location.search);
+// ?text=... presets the box. Text starting "gloss:" is taken as gloss directly, e.g. "gloss: MY NAME fs-SAM".
+if (params.get("text")) input.value = params.get("text")!;
+const RAW = /^gloss:\s*/i;
 let current: Signed = signer.sign(input.value);
 let startedAt = performance.now();
 
@@ -21,6 +25,7 @@ let modelNote = "loading gloss model…";
 
 function update(): void {
   const text = input.value;
+  if (RAW.test(text)) signer.setModelGloss(text, text.replace(RAW, ""));
   current = signer.sign(text);
   startedAt = performance.now();
   if (glosser && !signer.hasModelGloss(text)) {
@@ -50,7 +55,7 @@ loadGlossModel("/models/", "/ort/")
   });
 
 // Lets automated checks freeze the animation at an exact frame.
-const frozen = new URLSearchParams(location.search).get("frame");
+const frozen = params.get("frame");
 
 function tick(): void {
   requestAnimationFrame(tick);

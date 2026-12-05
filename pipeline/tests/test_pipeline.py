@@ -5,6 +5,7 @@ import pytest
 from aslytics import landmarks as lm
 from aslytics.asl_citizen import choose_exemplars, safe_name
 from aslytics.captions import clean_text, expand_contractions, extract_video_id
+from aslytics.fingerspelling import handedness, mirror, typical_handshape
 from aslytics.manifest import COLUMNS, ManifestLog, load_manifest
 from aslytics.normalize import fill_missing, normalize, passes_quality, quality
 from aslytics.posefile import Clip, load_clip, save_clip
@@ -132,3 +133,25 @@ def test_caption_helpers():
     assert extract_video_id("https://example.com/watch?v=abc") is None
     assert expand_contractions("I don't think it's here") == "I do not think it is here"
     assert clean_text("[Music] >> hello\nworld (applause)") == "hello world"
+
+
+def _right_hand() -> np.ndarray:
+    """A curled right hand in image coordinates: index towards screen right, fingertips towards the camera."""
+    hand = np.zeros((lm.HAND_POINTS, 3))
+    for finger, x in enumerate([0.5, 0.3, 0.1, -0.1, -0.3]):
+        base = 1 + 4 * finger
+        hand[base:base + 4, 0] = x
+        hand[base:base + 4, 1] = [-0.4, -1.0, -1.2, -1.0]
+        hand[base:base + 4, 2] = [0.0, 0.0, -0.3, -0.5]
+    return hand
+
+
+def test_typical_handshape_is_a_right_hand_whatever_the_samples():
+    right = _right_hand() * 0.1 + [0.5, 0.5, 0.0]
+    assert handedness(_right_hand()) > 0 > handedness(mirror(_right_hand()))
+    rng = np.random.default_rng(0)
+    lefts = np.stack([mirror(right) + rng.normal(0, 0.001, right.shape) for _ in range(7)])
+    mixed = np.concatenate([lefts, right[None] + rng.normal(0, 0.001, (3, *right.shape))])
+    shape = typical_handshape(mixed)
+    assert handedness(shape) > 0
+    assert np.allclose(shape[0], 0) and np.isclose(np.linalg.norm(shape[9]), 1)

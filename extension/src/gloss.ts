@@ -1,9 +1,11 @@
 // FALLBACK English -> gloss step, used until the trained model has glossed a caption.
 //
 // This looks English words up in the sign dictionary one by one, in English word
-// order. That is signed English at best, not ASL: it has no ASL grammar, no
-// fingerspelling, and silently drops any word without a dictionary entry.
+// order. That is signed English at best, not ASL: it has no ASL grammar, does not
+// fingerspell, and silently drops any word without a dictionary entry.
 // The trained model's output is handled by GlossRepairer at the bottom of this file.
+
+import { isSpelled, lettersOf, LETTER_PREFIX } from "./fingerspell";
 
 const CONTRACTIONS: Record<string, string> = {
   "it's": "it is", "you're": "you are", "i'm": "i am", "don't": "do not", "can't": "can not",
@@ -43,6 +45,7 @@ export class WordLookup {
   private byName = new Map<string, string>();
 
   constructor(dictionaryGlosses: string[]) {
+    dictionaryGlosses = dictionaryGlosses.filter((g) => !isSpelled(g));
     // ASL Citizen names variants APPLE, APPLE2... Prefer the unnumbered one, else the lowest number.
     for (const gloss of [...dictionaryGlosses].sort()) {
       const base = gloss.replace(/[^A-Z]/g, "");
@@ -82,14 +85,18 @@ const ALIASES: Record<string, string> = {
 /**
  * The gloss model mostly writes exact dictionary entries, but sometimes a near
  * miss (APPLE1 when only APPLE exists, "Bike"). This maps what it can onto real
- * signs and reports the rest. Fingerspelled words (fs-NAME) cannot be performed
- * yet, because the dictionary has no alphabet, so they are reported as missing.
+ * signs and reports the rest. Fingerspelled words (fs-NAME) are kept as "fs-NAME"
+ * when the dictionary has every letter they need, and reported as missing otherwise.
  */
 export class GlossRepairer {
   private vocabulary: Set<string>;
   private variants = new Map<string, string>();
 
+  private letters: Set<string>;
+
   constructor(dictionaryGlosses: string[]) {
+    this.letters = new Set(dictionaryGlosses.filter(isSpelled).map(lettersOf));
+    dictionaryGlosses = dictionaryGlosses.filter((g) => !isSpelled(g));
     this.vocabulary = new Set(dictionaryGlosses);
     // APPLE before APPLE2, WANT1 before WANT2.
     for (const gloss of [...dictionaryGlosses].sort((a, b) => a.length - b.length || a.localeCompare(b))) {
@@ -103,8 +110,10 @@ export class GlossRepairer {
     const missing: string[] = [];
     for (const raw of modelOutput.split(/\s+/)) {
       if (!raw) continue;
-      if (raw.toLowerCase().startsWith("fs-")) {
-        missing.push(raw.slice(3).toLowerCase());
+      if (raw.toLowerCase().startsWith(LETTER_PREFIX)) {
+        const letters = lettersOf(raw);
+        if (letters && [...letters].every((l) => this.letters.has(l))) glosses.push(LETTER_PREFIX + letters);
+        else missing.push(raw.slice(LETTER_PREFIX.length).toLowerCase());
         continue;
       }
       const token = raw.toUpperCase();

@@ -3,6 +3,7 @@
 import { FPS, type Sequence } from "./landmarks";
 import type { Lexicon } from "./lexicon";
 import { GlossRepairer, WordLookup, type GlossResult } from "./gloss";
+import { isSpelled, lettersOf, LETTER_PREFIX, spell } from "./fingerspell";
 import { stitch } from "./stitch";
 
 const MAX_SPEEDUP = 1.8;
@@ -24,7 +25,11 @@ export class Signer {
   }
 
   private build(gloss: GlossResult, source: Signed["source"]): Signed {
-    const clips = gloss.glosses.map((g) => this.lexicon.get(g));
+    const letter = (l: string) => (this.lexicon.has(LETTER_PREFIX + l) ? this.lexicon.get(LETTER_PREFIX + l) : null);
+    const clips = gloss.glosses.flatMap((g) => {
+      const clip = isSpelled(g) ? spell(lettersOf(g), letter) : this.lexicon.get(g);
+      return clip ? [clip] : [];
+    });
     return { ...gloss, source, sequence: clips.length ? stitch(clips) : null };
   }
 

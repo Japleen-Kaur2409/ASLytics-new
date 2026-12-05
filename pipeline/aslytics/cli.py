@@ -56,7 +56,21 @@ def cmd_export(args: argparse.Namespace) -> None:
     from .export import export_lexicon
 
     stats = export_lexicon(args.data, args.out)
-    print(f"{stats['signs']} signs, {stats['frames']} frames, {stats['megabytes']:.1f} MB -> {args.out}")
+    print(f"{stats['signs']} signs, {stats['letters']} letters, {stats['frames']} frames, "
+          f"{stats['megabytes']:.1f} MB -> {args.out}")
+
+
+def cmd_fingerspelling(args: argparse.Namespace) -> None:
+    import subprocess
+
+    from .fingerspelling import SOURCE_REPO, build_letters
+
+    root = Path(args.data) / "fingerspelling"
+    source = root / "aslnow"
+    if not source.exists():
+        subprocess.run(["git", "clone", "--depth", "1", SOURCE_REPO, str(source)], check=True)
+    counts = build_letters(source, Path(args.data) / "lexicon", root / "letters")
+    print(f"{len(counts)} letters from {sum(counts.values())} samples -> {root / 'letters'}")
 
 
 def cmd_captions(args: argparse.Namespace) -> None:
@@ -102,6 +116,10 @@ def main() -> None:
     p.add_argument("--data", default="../data")
     p.add_argument("--out", default="../extension/public/lexicon")
     p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("fingerspelling", help="build A-Z letter clips (run before export-lexicon)")
+    p.add_argument("--data", default="../data")
+    p.set_defaults(func=cmd_fingerspelling)
 
     p = sub.add_parser("captions", help="print timed captions for a YouTube video")
     p.add_argument("url")

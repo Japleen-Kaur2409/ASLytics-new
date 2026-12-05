@@ -14,7 +14,7 @@ Both run inside the extension on the viewer's machine. Nothing here is a substit
 | Milestone | State |
 |---|---|
 | 1. Dataset pipeline (`pipeline/`) | Code done. Sign dictionary build in progress; How2Sign build not yet run. |
-| 2. Extension, avatar, dictionary baseline | Overlay, captions, stitching, 3D stick figure, and the trained English → gloss model running in a hidden offscreen page of the installed extension (verified in Chrome on a YouTube video; Chrome does not let the background worker load the model runtime). Word lookup is the fallback until a caption is glossed. No VRM avatar, no fingerspelling. |
+| 2. Extension, avatar, dictionary baseline | Overlay, captions, stitching, 3D stick figure, and the trained English → gloss model running in a hidden offscreen page of the installed extension (verified in Chrome on a YouTube video; Chrome does not let the background worker load the model runtime). Word lookup is the fallback until a caption is glossed. Words the model marks `fs-` are fingerspelled with synthetic A–Z letters (unreviewed; the word-lookup fallback does not spell). No VRM avatar. |
 | 3. End-to-end model | Not started |
 | 4. Evaluation | Not started |
 
@@ -39,6 +39,7 @@ Pose format: 102 points per frame (8 body, 2×21 hand, 52 face), 15 fps, centred
 ## Extension
 
 ```bash
+cd pipeline && .venv/bin/aslytics fingerspelling     # A-Z letter clips from ASLNow! (MIT), optional
 cd pipeline && .venv/bin/aslytics export-lexicon     # writes extension/public/lexicon/
 cd ../extension && npm install && npm test && npm run build
 ```

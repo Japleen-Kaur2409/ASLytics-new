@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseJson3, trackUrlFor } from "./captions";
+import { spell } from "./fingerspell";
 import { GlossRepairer, WordLookup } from "./gloss";
 import { FRAME_SIZE, type Sequence } from "./landmarks";
 import { framePosition } from "./signer";
@@ -58,11 +59,38 @@ describe("gloss model output repair", () => {
     expect(repairer.repair("I want this").glosses).toEqual(["ME", "WANT1", "THIS/IT"]);
   });
 
+  it("keeps fingerspelled words only when every letter has a clip", () => {
+    const withLetters = new GlossRepairer(["HELLO", "fs-S", "fs-A", "fs-M"]);
+    expect(withLetters.repair("HELLO fs-Sam fs-BOB a")).toEqual({ glosses: ["HELLO", "fs-SAM"], missing: ["bob", "a"] });
+    expect(new WordLookup(["HELLO", "fs-A", "fs-S"]).toGloss("hello as s").glosses).toEqual(["HELLO"]);
+  });
+
   it("reports fingerspelled and unknown words as missing", () => {
     const result = repairer.repair("HELLO MY NAME fs-SAM Bike");
     expect(result.glosses).toEqual(["HELLO", "MY", "NAME"]);
     expect(result.missing).toEqual(["sam", "bike"]);
     expect(repairer.repair("").glosses).toEqual([]);
+  });
+});
+
+describe("fingerspelling", () => {
+  const letter = (l: string) => (l === "?" ? null : ramp(3, l.charCodeAt(0), l.charCodeAt(0)));
+
+  it("holds each letter and bridges between them", () => {
+    const seq = spell("AB", letter)!;
+    expect(seq.n).toBe(3 + 2 + 3);
+    expect(seq.frames[0]).toBe(65);
+    expect(seq.frames[3 * FRAME_SIZE]).toBeCloseTo(65 + 1 / 3);
+    expect(seq.frames[(seq.n - 1) * FRAME_SIZE]).toBe(66);
+  });
+
+  it("moves a doubled letter sideways and gives up on a missing one", () => {
+    const seq = spell("LL", letter)!;
+    const rightWristX = 5 * 3;
+    expect(seq.frames[(seq.n - 1) * FRAME_SIZE + rightWristX]).toBeLessThan(seq.frames[rightWristX]);
+    expect(seq.frames[(seq.n - 1) * FRAME_SIZE]).toBe(seq.frames[0]);
+    expect(spell("A?", letter)).toBeNull();
+    expect(spell("", letter)).toBeNull();
   });
 });
 

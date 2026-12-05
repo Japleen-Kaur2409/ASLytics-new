@@ -4,6 +4,7 @@
     lexicon.bin   int16 little-endian, frames x points x 3, value = coordinate * scale
 
 Clips are trimmed to the signing itself, so the extension only has to join them.
+Fingerspelling letters (see fingerspelling.py) are added as "fs-A" ... "fs-Z" when present.
 The pack is derived from ASL Citizen: keep it local, do not publish it.
 """
 
@@ -29,6 +30,15 @@ def read_log(data_dir: Path) -> pd.DataFrame:
     return df[df["ok"]].drop_duplicates("gloss", keep="first")
 
 
+LETTER_PREFIX = "fs-"  # must match extension/src/fingerspell.ts
+
+
+def letter_clips(data_dir: Path) -> list[tuple[str, np.ndarray]]:
+    """Fingerspelling letters, untrimmed: they are built tight and trimming would misread a held pose."""
+    folder = data_dir / "fingerspelling" / "letters"
+    return [(LETTER_PREFIX + path.stem, load_clip(path).xyz) for path in sorted(folder.glob("*.npz"))]
+
+
 def export_lexicon(data_dir: str | Path, out_dir: str | Path) -> dict:
     data_dir, out_dir = Path(data_dir), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -44,8 +54,14 @@ def export_lexicon(data_dir: str | Path, out_dir: str | Path) -> dict:
         signs[row.gloss] = [offset, len(frames)]
         chunks.append(frames)
         offset += len(frames)
+    letters = letter_clips(data_dir)
+    for name, xyz in letters:
+        frames = np.clip(np.round(xyz * SCALE), -32768, 32767).astype("<i2")
+        signs[name] = [offset, len(frames)]
+        chunks.append(frames)
+        offset += len(frames)
     index = {"fps": lm.FPS, "points": lm.NUM_POINTS, "scale": SCALE, "signs": signs}
     (out_dir / "lexicon.json").write_text(json.dumps(index, separators=(",", ":")))
     blob = np.concatenate(chunks).tobytes() if chunks else b""
     (out_dir / "lexicon.bin").write_bytes(blob)
-    return {"signs": len(signs), "frames": offset, "megabytes": len(blob) / 1e6}
+    return {"signs": len(signs) - len(letters), "letters": len(letters), "frames": offset, "megabytes": len(blob) / 1e6}

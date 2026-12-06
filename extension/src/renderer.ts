@@ -61,6 +61,10 @@ const FACE_STROKES: Stroke[] = [
   ...loop(EYE_RIGHT, EYE_N, 0.009, EYE),
 ];
 
+// Poses are in shoulder widths, centred between the shoulders. The view runs from just above
+// the head down to a hand hanging at rest, and is at least wide enough for both hands.
+const VIEW_TOP = 1.25, VIEW_BOTTOM = -2.25, VIEW_MIN_HALF_WIDTH = 1.3;
+
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   private renderer: THREE.WebGLRenderer;
@@ -85,15 +89,11 @@ export class Renderer {
   constructor(width: number, height: number) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    this.renderer.setSize(width, height);
     this.canvas = this.renderer.domElement;
-
-    // Poses are in shoulder widths, centred between the shoulders. The view runs from just above
-    // the head down to a hand hanging at rest, and is at least wide enough for both hands.
-    const top = 1.25, bottom = -2.25, minHalfW = 1.3;
-    const halfH = Math.max((top - bottom) / 2, (minHalfW * height) / width), halfW = (halfH * width) / height;
-    this.camera = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.1, 20);
-    this.camera.position.set(0, (top + bottom) / 2, 6);
+    this.canvas.style.display = "block";
+    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
+    this.camera.position.set(0, (VIEW_TOP + VIEW_BOTTOM) / 2, 6);
+    this.resize(width, height);
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.1));
     const key = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -262,6 +262,18 @@ export class Renderer {
     this.nose.scale.set(0.035, 0.03, 0.02);
 
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Change the canvas size, keeping the whole figure in view. */
+  resize(width: number, height: number): void {
+    this.renderer.setSize(width, height);
+    const halfH = Math.max((VIEW_TOP - VIEW_BOTTOM) / 2, (VIEW_MIN_HALF_WIDTH * height) / width);
+    const halfW = (halfH * width) / height;
+    this.camera.left = -halfW;
+    this.camera.right = halfW;
+    this.camera.top = halfH;
+    this.camera.bottom = -halfH;
+    this.camera.updateProjectionMatrix();
   }
 
   dispose(): void {

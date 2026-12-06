@@ -35,6 +35,9 @@ right with the avatar, the signs being shown (in capitals), and a status line:
 
 It works best on slow, plainly spoken videos. Fast or technical speech comes out badly.
 
+To make the panel bigger or smaller, press **+** or **−** in its top bar, or drag the
+striped corner at its top left. It remembers the size you chose.
+
 ## Give feedback
 
 Under the avatar:

@@ -5,6 +5,7 @@ import { Lexicon } from "./lexicon";
 import { Renderer } from "./renderer";
 import { loadGlossModel, type Glosser } from "./glossModel";
 import { Signer, type Signed } from "./signer";
+import { fitSize } from "./size";
 
 const input = document.querySelector<HTMLInputElement>("#text")!;
 const info = document.querySelector<HTMLDivElement>("#info")!;
@@ -16,6 +17,12 @@ const signer = new Signer(lexicon);
 const params = new URLSearchParams(location.search);
 // ?text=... presets the box. Text starting "gloss:" is taken as gloss directly, e.g. "gloss: MY NAME fs-SAM".
 if (params.get("text")) input.value = params.get("text")!;
+// ?width=... tries another overlay size, the same way the extension's resize controls do.
+if (params.get("width")) {
+  const size = fitSize(Number(params.get("width")), window.innerWidth, window.innerHeight);
+  document.querySelector<HTMLElement>("#stage")!.style.width = `${size.width}px`;
+  renderer.resize(size.width, size.height);
+}
 const RAW = /^gloss:\s*/i;
 let current: Signed = signer.sign(input.value);
 let startedAt = performance.now();

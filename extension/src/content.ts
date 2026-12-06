@@ -6,10 +6,8 @@ import type { Sequence } from "./landmarks";
 import { Lexicon } from "./lexicon";
 import { Renderer } from "./renderer";
 import { framePosition, Signer, type Signed } from "./signer";
+import { DEFAULT_WIDTH, fitSize, loadWidth, saveWidth, STEP } from "./size";
 
-const WIDTH = 320;
-// Shrink the figure on short windows so the overlay never runs off the top.
-const HEIGHT = Math.max(140, Math.min(400, window.innerHeight - 300));
 
 let signer: Signer | null = null;
 let session: Session | null = null;
@@ -44,7 +42,11 @@ class Session {
   private root = document.createElement("div");
   private status = document.createElement("div");
   private glossLine = document.createElement("div");
-  private renderer = new Renderer(WIDTH, HEIGHT);
+  /** The width the tester asked for, and the width that fits right now. */
+  private width = DEFAULT_WIDTH;
+  private shown = DEFAULT_WIDTH;
+  private renderer = new Renderer(DEFAULT_WIDTH, fitSize(DEFAULT_WIDTH, window.innerWidth, window.innerHeight).height);
+  private onWindowResize = (): void => this.setWidth(this.width, false);
   private captions: Caption[] | null = null;
   private live = { text: "", since: 0 };
   private rest: Sequence | null = null;
@@ -60,24 +62,76 @@ class Session {
   constructor(private videoId: string, private signerRef: Signer) {
     this.root.id = "aslytics-overlay";
     this.root.style.cssText =
-      `position:fixed;right:24px;bottom:96px;width:${WIDTH}px;z-index:2147483000;` +
+      "position:fixed;right:24px;bottom:96px;z-index:2147483000;" +
       // Solid black: light hands and face read best against it, whatever is on the page behind.
       "background:#000;border:1px solid #333;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.5);" +
       "font:12px/1.4 system-ui,sans-serif;color:#f1f1f1;overflow:hidden";
     const header = document.createElement("div");
-    header.style.cssText = "display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#1b1d1e;color:#fff";
-    header.textContent = "ASLytics · experimental";
-    const close = document.createElement("button");
-    close.textContent = "×";
-    close.setAttribute("aria-label", "Close ASLytics overlay");
-    close.style.cssText = "background:none;border:0;color:#fff;font-size:16px;cursor:pointer;padding:0 2px";
-    close.onclick = () => this.stop();
-    header.append(close);
+    header.style.cssText = "display:flex;justify-content:space-between;align-items:center;padding:6px 10px 6px 20px;background:#1b1d1e;color:#fff";
+    const title = document.createElement("span");
+    title.textContent = "ASLytics · experimental";
+    title.style.cssText = "flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+    const headerButton = (label: string, name: string, onclick: () => void): HTMLButtonElement => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.title = name;
+      b.setAttribute("aria-label", name);
+      b.style.cssText = "background:none;border:0;color:#fff;font-size:16px;line-height:1;cursor:pointer;padding:0 5px";
+      b.onclick = onclick;
+      return b;
+    };
+    header.append(
+      title,
+      headerButton("−", "Make the signer smaller", () => this.setWidth(this.shown - STEP, true)),
+      headerButton("+", "Make the signer bigger", () => this.setWidth(this.shown + STEP, true)),
+      headerButton("×", "Close ASLytics overlay", () => this.stop()),
+    );
     this.glossLine.style.cssText = "padding:4px 10px;min-height:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
     this.status.style.cssText = "padding:0 10px 8px;color:#a8a8a8;font-size:11px";
-    this.root.append(header, this.renderer.canvas, this.glossLine, this.status, this.buildFeedbackBar());
+    this.root.append(header, this.renderer.canvas, this.glossLine, this.status, this.buildFeedbackBar(), this.buildResizeGrip());
+    this.setWidth(DEFAULT_WIDTH, false);
     document.body.append(this.root);
+    loadWidth().then((width) => !this.stopped && this.setWidth(width, false), () => undefined);
+    window.addEventListener("resize", this.onWindowResize);
     void this.start();
+  }
+
+  /** Resize the overlay to the nearest width that fits the window; `remember` keeps it for next time. */
+  private setWidth(wanted: number, remember: boolean): void {
+    const { width, height } = fitSize(wanted, window.innerWidth, window.innerHeight);
+    // Without `remember` the wanted width is kept, so a window that grows back gives the size back.
+    this.width = remember ? width : wanted;
+    this.shown = width;
+    this.root.style.width = `${width}px`;
+    this.renderer.resize(width, height);
+    if (this.rest) this.renderer.draw(this.rest, this.rest.n - 1);
+    if (remember) void saveWidth(width).catch(() => undefined);
+  }
+
+  /** Corner handle: the overlay sits bottom-right, so dragging its top-left corner outward grows it. */
+  private buildResizeGrip(): HTMLElement {
+    const grip = document.createElement("div");
+    grip.title = "Drag to resize";
+    grip.style.cssText =
+      "position:absolute;left:0;top:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;" +
+      "background:linear-gradient(135deg,#8a8a8a 0 4px,transparent 4px 6px,#8a8a8a 6px 8px,transparent 8px)";
+    let from: { x: number; width: number } | null = null;
+    grip.addEventListener("pointerdown", (e) => {
+      from = { x: e.clientX, width: this.shown };
+      grip.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    grip.addEventListener("pointermove", (e) => {
+      if (from) this.setWidth(from.width + (from.x - e.clientX), false);
+    });
+    const end = (): void => {
+      if (!from) return;
+      from = null;
+      this.setWidth(this.width, true);
+    };
+    grip.addEventListener("pointerup", end);
+    grip.addEventListener("pointercancel", end);
+    return grip;
   }
 
   private async start(): Promise<void> {
@@ -276,6 +330,7 @@ class Session {
   stop(): void {
     this.stopped = true;
     cancelAnimationFrame(this.raf);
+    window.removeEventListener("resize", this.onWindowResize);
     this.renderer.dispose();
     this.root.remove();
   }

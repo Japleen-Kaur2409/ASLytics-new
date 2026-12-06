@@ -7,6 +7,7 @@ Writes kaggle_inputs/ with:
     core_glosses.json   the 300 signs used most in the Claude-written pairs
     fewshot.jsonl       8 Claude-written pairs shown to the open model as examples
     claude_pairs.jsonl  all Claude-written pairs, for training
+    caption_pairs.jsonl the YouTube-style subset of those pairs, scored separately
     sentences.txt       How2Sign sentences that have no gloss yet
     *.py                the scripts the notebook runs
 
@@ -31,6 +32,8 @@ def main() -> None:
     parser.add_argument("--how2sign", required=True, help="how2sign_realigned_train.csv")
     parser.add_argument("--pairs", default=str(HERE / "pairs.jsonl"))
     parser.add_argument("--glosses", default=str(HERE / "../../data/asl_citizen_glosses.json"))
+    parser.add_argument("--captions", default=str(HERE / "pairs_captions.jsonl"),
+                        help="the caption-style pairs (also in --pairs), copied so they can be scored on their own")
     parser.add_argument("--out", default=str(HERE / "kaggle_inputs"))
     args = parser.parse_args()
     out = Path(args.out)
@@ -69,6 +72,8 @@ def main() -> None:
     (out / "core_glosses.json").write_text(json.dumps(core))
     (out / "fewshot.jsonl").write_text("\n".join(json.dumps(p) for p in fewshot) + "\n")
     (out / "claude_pairs.jsonl").write_text("\n".join(json.dumps(p) for p in pairs) + "\n")
+    if Path(args.captions).exists():
+        shutil.copy(args.captions, out / "caption_pairs.jsonl")
     (out / "sentences.txt").write_text("\n".join(sentences) + "\n")
     for script in ("kaggle_generate.py", "train.py", "export_onnx.py", "glossdata.py", "metrics.py", "evaluate.py", "normalise_pairs.py"):
         shutil.copy(HERE / script, out / script)

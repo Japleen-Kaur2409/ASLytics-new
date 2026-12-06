@@ -21,7 +21,7 @@ describe("stitch", () => {
 
   it("bridges clips without a jump", () => {
     const out = stitch([ramp(20, 0, 1), ramp(20, 2, 3)]);
-    expect(out.n).toBe(20 + 3 + 20);
+    expect(out.n).toBe(20 + 6 + 20); // a long move gets the longest transition, 0.4 s
     let maxStep = 0;
     for (let t = 1; t < out.n; t++) maxStep = Math.max(maxStep, Math.abs(out.frames[t * FRAME_SIZE] - out.frames[(t - 1) * FRAME_SIZE]));
     expect(maxStep).toBeLessThan(0.3); // the raw gap between the clips is 1.0

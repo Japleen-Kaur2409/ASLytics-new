@@ -2,6 +2,7 @@
 
 import { FPS } from "./landmarks";
 import { Lexicon } from "./lexicon";
+import { expressionAt } from "./markers";
 import { Renderer } from "./renderer";
 import { loadGlossModel, type Glosser } from "./glossModel";
 import { Signer, type Signed } from "./signer";
@@ -70,6 +71,7 @@ function tick(): void {
   const seq = current.sequence;
   const loop = seq.n / FPS + 0.8; // pause briefly on the last frame, then repeat
   const elapsed = ((performance.now() - startedAt) / 1000) % loop;
-  renderer.draw(seq, frozen !== null ? Number(frozen) : Math.min(seq.n - 1, elapsed * FPS));
+  const position = frozen !== null ? Number(frozen) : Math.min(seq.n - 1, elapsed * FPS);
+  renderer.draw(seq, position, expressionAt(current.markers, position, seq.n));
 }
 tick();

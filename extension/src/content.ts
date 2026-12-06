@@ -4,6 +4,7 @@ import { fetchCaptions, visibleCaptionText, watchCaptionRequests, type Caption }
 import { exportFeedback, loadFeedback, loadIsSigner, normalizeCorrection, saveFeedback, saveIsSigner, type FeedbackEntry } from "./feedback";
 import type { Sequence } from "./landmarks";
 import { Lexicon } from "./lexicon";
+import { expressionAt } from "./markers";
 import { Renderer } from "./renderer";
 import { framePosition, Signer, type Signed } from "./signer";
 import { DEFAULT_POSITION, DEFAULT_WIDTH, fitPosition, fitSize, loadPosition, loadWidth, savePosition, saveWidth, STEP, type Position } from "./size";
@@ -220,7 +221,8 @@ class Session {
         this.status.textContent =
           signed.source === "model" ? "Gloss model · experimental, unreviewed" : "Word-by-word signs, not full ASL";
       }
-      this.renderer.draw(signed.sequence, framePosition(signed.sequence, elapsed, duration));
+      const position = framePosition(signed.sequence, elapsed, duration);
+      this.renderer.draw(signed.sequence, position, expressionAt(signed.markers, position, signed.sequence.n));
     } else {
       this.glossLine.textContent = "";
       // Between captions, hold the end of the last sign rather than vanish.

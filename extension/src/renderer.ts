@@ -3,6 +3,7 @@
 // only touches this file.
 
 import * as THREE from "three";
+import { NEUTRAL, type Expression } from "./markers";
 import {
   BODY_BONE_COUNT, BONES, FACE, FRAME_SIZE, HAND_POINTS, L_ELBOW, LEFT_HAND, NUM_POINTS, R_ELBOW, RIGHT_HAND,
   type Sequence,
@@ -16,6 +17,10 @@ const TOWARDS_CAMERA = new THREE.Vector3(0, 0, 1);
 const HAND_SCALE = 1.6;
 const FACE_SCALE = 1.3;
 const FINGER_RADIUS = 0.036, KNUCKLE_RADIUS = 0.044;
+
+// Grammatical expressions, exaggerated a little so they read at overlay size (shoulder widths).
+const BROW_RAISE = 0.06, BROW_LOWER = 0.045, BROW_PINCH = 0.02, EYE_WIDEN = 0.35;
+const HEAD_TURN = 0.16; // how far the features slide for a full head turn, as a share of face width
 
 // A hand that was never tracked in a clip is stored collapsed onto the wrist (smaller than
 // MIN_HAND_SIZE). It is drawn as a relaxed hand hanging from the forearm, so there are always two.
@@ -180,8 +185,48 @@ export class Renderer {
     mesh.setMatrixAt(i, this.matrix);
   }
 
+  /** Move the brows and turn the face for a grammatical expression (see markers.ts). */
+  private express(expression: Expression, faceWidth: number): void {
+    if (expression.brows !== 0) {
+      const amount = Math.abs(expression.brows);
+      [BROW_LEFT, BROW_RIGHT].forEach((brow) => {
+        // The inner end of a brow is the one nearer the nose.
+        const nose = this.facePoints[NOSE];
+        const first = this.facePoints[brow], last = this.facePoints[brow + BROW_N - 1];
+        const innerFirst = Math.abs(first.x - nose.x) < Math.abs(last.x - nose.x);
+        for (let k = 0; k < BROW_N; k++) {
+          const v = this.facePoints[brow + k];
+          const inner = (innerFirst ? BROW_N - 1 - k : k) / (BROW_N - 1); // 1 at the inner end
+          if (expression.brows > 0) {
+            v.y += BROW_RAISE * amount;
+          } else {
+            // Lowered and drawn together: the inner ends drop most and move towards the nose.
+            v.y -= BROW_LOWER * amount * (0.4 + 0.6 * inner);
+            v.x += Math.sign(nose.x - v.x) * BROW_PINCH * amount * inner;
+          }
+        }
+      });
+      if (expression.brows > 0) {
+        // Raised brows come with wider eyes.
+        [EYE_LEFT, EYE_RIGHT].forEach((eye) => {
+          let centre = 0;
+          for (let k = 0; k < EYE_N; k++) centre += this.facePoints[eye + k].y / EYE_N;
+          for (let k = 0; k < EYE_N; k++) {
+            const v = this.facePoints[eye + k];
+            v.y = centre + (v.y - centre) * (1 + EYE_WIDEN * amount);
+          }
+        });
+      }
+    }
+    if (expression.turn !== 0) {
+      // The features slide across the head, as they do when a head turns; the head itself stays put.
+      const shift = expression.turn * HEAD_TURN * faceWidth;
+      for (const v of this.facePoints) v.x += shift;
+    }
+  }
+
   /** Draw the pose at a fractional frame position, blending neighbouring frames. */
-  draw(seq: Sequence, position: number): void {
+  draw(seq: Sequence, position: number, expression: Expression = NEUTRAL): void {
     const clamped = Math.min(Math.max(position, 0), seq.n - 1);
     const t0 = Math.floor(clamped), t1 = Math.min(seq.n - 1, t0 + 1), w = clamped - t0;
     const a = t0 * FRAME_SIZE, b = t1 * FRAME_SIZE;
@@ -229,6 +274,7 @@ export class Renderer {
     const rx = Math.max(0.2, (maxX - minX) * 0.72), ry = Math.max(0.25, (maxY - minY) * 0.75);
     this.head.position.set(centre.x, centre.y + ry * 0.12, centre.z - rx);
     this.head.scale.set(rx, ry, rx);
+    this.express(expression, maxX - minX);
 
     FACE_STROKES.forEach((s, i) => this.placeCylinder(this.strokes, i, this.facePoints[s.from], this.facePoints[s.to], s.radius));
     this.strokes.instanceMatrix.needsUpdate = true;

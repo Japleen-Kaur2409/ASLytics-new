@@ -6,7 +6,7 @@ import type { Sequence } from "./landmarks";
 import { Lexicon } from "./lexicon";
 import { Renderer } from "./renderer";
 import { framePosition, Signer, type Signed } from "./signer";
-import { DEFAULT_WIDTH, fitSize, loadWidth, saveWidth, STEP } from "./size";
+import { DEFAULT_POSITION, DEFAULT_WIDTH, fitPosition, fitSize, loadPosition, loadWidth, savePosition, saveWidth, STEP, type Position } from "./size";
 
 
 let signer: Signer | null = null;
@@ -45,6 +45,8 @@ class Session {
   /** The width the tester asked for, and the width that fits right now. */
   private width = DEFAULT_WIDTH;
   private shown = DEFAULT_WIDTH;
+  /** Where the tester put the overlay; it is shown as near to that as the window allows. */
+  private position: Position = DEFAULT_POSITION;
   private renderer = new Renderer(DEFAULT_WIDTH, fitSize(DEFAULT_WIDTH, window.innerWidth, window.innerHeight).height);
   private onWindowResize = (): void => this.setWidth(this.width, false);
   private captions: Caption[] | null = null;
@@ -62,12 +64,12 @@ class Session {
   constructor(private videoId: string, private signerRef: Signer) {
     this.root.id = "aslytics-overlay";
     this.root.style.cssText =
-      "position:fixed;right:24px;bottom:96px;z-index:2147483000;" +
+      "position:fixed;z-index:2147483000;" +
       // Solid black: light hands and face read best against it, whatever is on the page behind.
       "background:#000;border:1px solid #333;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.5);" +
       "font:12px/1.4 system-ui,sans-serif;color:#f1f1f1;overflow:hidden";
     const header = document.createElement("div");
-    header.style.cssText = "display:flex;justify-content:space-between;align-items:center;padding:6px 10px 6px 20px;background:#1b1d1e;color:#fff";
+    header.style.cssText = "display:flex;justify-content:space-between;align-items:center;padding:6px 10px 6px 20px;background:#1b1d1e;color:#fff;cursor:move;user-select:none;touch-action:none";
     const title = document.createElement("span");
     title.textContent = "ASLytics · experimental";
     title.style.cssText = "flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
@@ -80,6 +82,7 @@ class Session {
       b.onclick = onclick;
       return b;
     };
+    this.makeDraggable(header);
     header.append(
       title,
       headerButton("−", "Make the signer smaller", () => this.setWidth(this.shown - STEP, true)),
@@ -91,7 +94,9 @@ class Session {
     this.root.append(header, this.renderer.canvas, this.glossLine, this.status, this.buildFeedbackBar(), this.buildResizeGrip());
     this.setWidth(DEFAULT_WIDTH, false);
     document.body.append(this.root);
+    this.place(DEFAULT_POSITION, false);
     loadWidth().then((width) => !this.stopped && this.setWidth(width, false), () => undefined);
+    loadPosition().then((position) => !this.stopped && this.place(position, false), () => undefined);
     window.addEventListener("resize", this.onWindowResize);
     void this.start();
   }
@@ -106,6 +111,39 @@ class Session {
     this.renderer.resize(width, height);
     if (this.rest) this.renderer.draw(this.rest, this.rest.n - 1);
     if (remember) void saveWidth(width).catch(() => undefined);
+    this.place(this.position, false);
+  }
+
+  /** Put the overlay as near to the wanted place as fits in the window; `remember` keeps it for next time. */
+  private place(wanted: Position, remember: boolean): void {
+    const panel = { width: this.root.offsetWidth, height: this.root.offsetHeight };
+    const fitted = fitPosition(wanted, panel, window.innerWidth, window.innerHeight);
+    this.position = remember ? fitted : wanted;
+    this.root.style.right = `${fitted.right}px`;
+    this.root.style.bottom = `${fitted.bottom}px`;
+    if (remember) void savePosition(fitted).catch(() => undefined);
+  }
+
+  /** Dragging the top bar moves the overlay. */
+  private makeDraggable(bar: HTMLElement): void {
+    bar.title = "Drag to move";
+    let from: { x: number; y: number; right: number; bottom: number } | null = null;
+    bar.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+      from = { x: e.clientX, y: e.clientY, right: parseFloat(this.root.style.right), bottom: parseFloat(this.root.style.bottom) };
+      bar.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    bar.addEventListener("pointermove", (e) => {
+      if (from) this.place({ right: from.right - (e.clientX - from.x), bottom: from.bottom - (e.clientY - from.y) }, false);
+    });
+    const end = (): void => {
+      if (!from) return;
+      from = null;
+      this.place(this.position, true);
+    };
+    bar.addEventListener("pointerup", end);
+    bar.addEventListener("pointercancel", end);
   }
 
   /** Corner handle: the overlay sits bottom-right, so dragging its top-left corner outward grows it. */

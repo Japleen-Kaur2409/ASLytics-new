@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_WIDTH, fitSize, MAX_WIDTH, MIN_WIDTH } from "./size";
+import { DEFAULT_WIDTH, fitPosition, fitSize, MAX_WIDTH, MIN_WIDTH } from "./size";
 
 describe("fitSize", () => {
   it("keeps a 4:5 figure when there is room", () => {
@@ -26,5 +26,24 @@ describe("fitSize", () => {
 
   it("falls back to the default for a bad stored value", () => {
     expect(fitSize(Number.NaN, 1440, 900).width).toBe(DEFAULT_WIDTH);
+  });
+});
+
+describe("fitPosition", () => {
+  const panel = { width: 320, height: 540 };
+
+  it("leaves a position alone when the overlay fits there", () => {
+    expect(fitPosition({ right: 24, bottom: 96 }, panel, 1440, 900)).toEqual({ right: 24, bottom: 96 });
+    expect(fitPosition({ right: 700, bottom: 200 }, panel, 1440, 900)).toEqual({ right: 700, bottom: 200 });
+  });
+
+  it("pulls the overlay back inside every edge of the window", () => {
+    expect(fitPosition({ right: -80, bottom: -50 }, panel, 1440, 900)).toEqual({ right: 0, bottom: 0 });
+    expect(fitPosition({ right: 5000, bottom: 5000 }, panel, 1440, 900)).toEqual({ right: 1120, bottom: 360 });
+  });
+
+  it("copes with a window smaller than the overlay and with bad stored values", () => {
+    expect(fitPosition({ right: 40, bottom: 40 }, panel, 300, 400)).toEqual({ right: 0, bottom: 0 });
+    expect(fitPosition({ right: Number.NaN, bottom: 10 }, panel, 1440, 900)).toEqual({ right: 0, bottom: 10 });
   });
 });

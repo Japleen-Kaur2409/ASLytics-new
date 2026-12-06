@@ -1,11 +1,15 @@
-// Draws one pose frame as a 3D stick figure. A stand-in for the VRM avatar:
+// Draws one pose frame as a 3D figure: hands and face only. A stand-in for the VRM avatar:
 // same scene, camera and data flow, so swapping the figure for an avatar later
 // only touches this file.
 
 import * as THREE from "three";
-import { BODY_BONE_COUNT, BONES, FACE, FRAME_SIZE, NUM_POINTS, type Sequence } from "./landmarks";
+import { BODY_BONE_COUNT, BONES, FACE, FRAME_SIZE, LEFT_HAND, NUM_POINTS, RIGHT_HAND, type Sequence } from "./landmarks";
 
 const UP = new THREE.Vector3(0, 1, 0);
+// Shoulders, arms and torso are tracked (the hands hang off them) but not drawn.
+const SHOW_BODY = false;
+// A hand that was not tracked is stored collapsed onto the wrist; smaller than this, it is not drawn.
+const MIN_HAND_SIZE = 0.05;
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
@@ -30,9 +34,9 @@ export class Renderer {
     this.canvas = this.renderer.domElement;
 
     // Poses are in shoulder widths, centred between the shoulders.
-    const halfH = 1.9, halfW = (halfH * width) / height;
+    const halfH = 1.6, halfW = (halfH * width) / height;
     this.camera = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.1, 20);
-    this.camera.position.set(0, 0.15, 6);
+    this.camera.position.set(0, 0.1, 6);
 
     this.scene.add(new THREE.AmbientLight(0xffffff, 1.1));
     const key = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -76,9 +80,14 @@ export class Renderer {
       );
     }
 
+    // Wrist to middle-finger knuckle: near zero when the hand was not tracked.
+    const leftShown = this.points[LEFT_HAND].distanceTo(this.points[LEFT_HAND + 9]) > MIN_HAND_SIZE;
+    const rightShown = this.points[RIGHT_HAND].distanceTo(this.points[RIGHT_HAND + 9]) > MIN_HAND_SIZE;
+    const handShown = (point: number): boolean => (point < RIGHT_HAND ? leftShown : rightShown);
+
     BONES.forEach(([from, to], i) => {
       const p = this.points[from], q = this.points[to];
-      const radius = i < BODY_BONE_COUNT ? 0.06 : 0.022;
+      const radius = i < BODY_BONE_COUNT ? (SHOW_BODY ? 0.06 : 0) : handShown(from) ? 0.022 : 0;
       this.dir.subVectors(q, p);
       const length = this.dir.length();
       this.mid.addVectors(p, q).multiplyScalar(0.5);
@@ -90,7 +99,7 @@ export class Renderer {
 
     this.quat.identity();
     for (let p = 0; p < FACE; p++) {
-      const radius = p < 8 ? 0.07 : 0.028;
+      const radius = p < 8 ? (SHOW_BODY ? 0.07 : 0) : handShown(p) ? 0.028 : 0;
       this.matrix.compose(this.points[p], this.quat, this.scale.set(radius, radius, radius));
       this.joints.setMatrixAt(p, this.matrix);
     }

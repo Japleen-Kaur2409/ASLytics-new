@@ -61,10 +61,11 @@ class Session {
     this.root.id = "aslytics-overlay";
     this.root.style.cssText =
       `position:fixed;right:24px;bottom:96px;width:${WIDTH}px;z-index:2147483000;` +
-      "background:rgba(250,250,250,.94);border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.35);" +
-      "font:12px/1.4 system-ui,sans-serif;color:#222;overflow:hidden";
+      // Solid black: light hands and face read best against it, whatever is on the page behind.
+      "background:#000;border:1px solid #333;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.5);" +
+      "font:12px/1.4 system-ui,sans-serif;color:#f1f1f1;overflow:hidden";
     const header = document.createElement("div");
-    header.style.cssText = "display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#2d3436;color:#fff";
+    header.style.cssText = "display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#1b1d1e;color:#fff";
     header.textContent = "ASLytics · experimental";
     const close = document.createElement("button");
     close.textContent = "×";
@@ -73,7 +74,7 @@ class Session {
     close.onclick = () => this.stop();
     header.append(close);
     this.glossLine.style.cssText = "padding:4px 10px;min-height:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
-    this.status.style.cssText = "padding:0 10px 8px;color:#666;font-size:11px";
+    this.status.style.cssText = "padding:0 10px 8px;color:#a8a8a8;font-size:11px";
     this.root.append(header, this.renderer.canvas, this.glossLine, this.status, this.buildFeedbackBar());
     document.body.append(this.root);
     void this.start();
@@ -160,10 +161,10 @@ class Session {
   /** Thumbs up / down, an optional correction, and export of everything collected so far. */
   private buildFeedbackBar(): HTMLElement {
     const bar = document.createElement("div");
-    bar.style.cssText = "padding:6px 10px 8px;border-top:1px solid #ddd";
+    bar.style.cssText = "padding:6px 10px 8px;border-top:1px solid #333";
     const row = document.createElement("div");
     row.style.cssText = "display:flex;align-items:center;gap:6px";
-    const buttonCss = "border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer;font-size:12px;padding:2px 7px";
+    const buttonCss = "border:1px solid #4a4a4a;border-radius:6px;background:#1c1c1c;color:#f1f1f1;cursor:pointer;font-size:12px;padding:2px 7px";
     const button = (label: string, title: string): HTMLButtonElement => {
       const b = document.createElement("button");
       b.textContent = label;
@@ -174,7 +175,7 @@ class Session {
     };
     const up = button("👍", "This signing looks right");
     const down = button("👎", "This signing looks wrong");
-    this.feedbackNote.style.cssText = "flex:1;color:#666;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+    this.feedbackNote.style.cssText = "flex:1;color:#a8a8a8;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
     this.exportButton.style.cssText = buttonCss;
     this.exportButton.title = "Save your feedback as a file";
     row.append(up, down, this.feedbackNote, this.exportButton);
@@ -182,11 +183,11 @@ class Session {
     const form = document.createElement("div");
     form.style.cssText = "display:none;margin-top:6px";
     const english = document.createElement("div");
-    english.style.cssText = "color:#444;font-size:11px;margin-bottom:4px";
+    english.style.cssText = "color:#c8c8c8;font-size:11px;margin-bottom:4px";
     const input = document.createElement("input");
     input.placeholder = "Correct gloss, e.g. BATHROOM WHERE (optional)";
     input.setAttribute("aria-label", "Correct gloss");
-    input.style.cssText = "width:100%;box-sizing:border-box;font:12px system-ui,sans-serif;padding:4px 6px;border:1px solid #bbb;border-radius:6px";
+    input.style.cssText = "width:100%;box-sizing:border-box;font:12px system-ui,sans-serif;padding:4px 6px;border:1px solid #4a4a4a;border-radius:6px;background:#1c1c1c;color:#f1f1f1";
     const save = button("Save", "Save this feedback");
     save.style.marginTop = "4px";
     form.append(english, input, save);
@@ -195,7 +196,7 @@ class Session {
 
     // Ratings from people who do not sign are kept but not used to train the model.
     const signerLabel = document.createElement("label");
-    signerLabel.style.cssText = "display:flex;align-items:center;gap:5px;margin-top:6px;color:#444;font-size:11px;cursor:pointer";
+    signerLabel.style.cssText = "display:flex;align-items:center;gap:5px;margin-top:6px;color:#c8c8c8;font-size:11px;cursor:pointer";
     const signerBox = document.createElement("input");
     signerBox.type = "checkbox";
     signerBox.style.margin = "0";

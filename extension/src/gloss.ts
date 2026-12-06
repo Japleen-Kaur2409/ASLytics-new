@@ -86,6 +86,54 @@ const ALIASES: Record<string, string> = {
 // long word cannot be spelled in the time a caption is on screen.
 const MIN_SPELLED = 2, MAX_SPELLED = 12;
 
+// --- Fingerspelling repair. Mirrors repair_spelling in training/text2gloss/glossdata.py. ---
+
+const MAX_SPELLING_ERROR = 0.4; // share of letters that may differ and still count as the same word
+const KEEP_UNMATCHED = 3;       // a short spelling with no match is kept (OK, TV); a long one is noise
+
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current.push(Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    }
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+/** The words of a sentence as they would be fingerspelled: capitals, letters only, two or more. */
+export function sourceWords(english: string): string[] {
+  return english
+    .toUpperCase()
+    .split(/[\s\-/]+/)
+    .map((w) => w.replace(/[^A-Z]/g, ""))
+    .filter((w) => w.length >= 2);
+}
+
+/**
+ * The word from the sentence that a fingerspelled token most likely means. The model
+ * spells from memory and garbles long or rare words (INDEFENSE for "inference");
+ * fingerspelled words are almost always copied from the sentence, so the nearest
+ * source word is used. Null when nothing is close and the token is too long to be a
+ * deliberate abbreviation.
+ */
+export function repairSpelling(letters: string, words: string[]): string | null {
+  if (!letters || words.includes(letters)) return letters || null;
+  let best: string | null = null, bestScore = MAX_SPELLING_ERROR;
+  for (const word of words) {
+    if (letters.length >= 3 && word.startsWith(letters)) return word;
+    const score = editDistance(letters, word) / Math.max(letters.length, word.length);
+    if (score < bestScore || (score === bestScore && best === null)) {
+      best = word;
+      bestScore = score;
+    }
+  }
+  if (best !== null && bestScore <= MAX_SPELLING_ERROR) return best;
+  return letters.length <= KEEP_UNMATCHED ? letters : null;
+}
+
 /**
  * The gloss model mostly writes exact dictionary entries, but sometimes a near
  * miss (APPLE1 when only APPLE exists, "Bike"). This maps what it can onto real
@@ -110,13 +158,19 @@ export class GlossRepairer {
     }
   }
 
-  repair(modelOutput: string): GlossResult {
+  /**
+   * @param english the sentence the model was given. When present, fingerspelled words
+   *   are checked against it, because the model garbles long or rare spellings.
+   */
+  repair(modelOutput: string, english?: string): GlossResult {
     const glosses: string[] = [];
     const missing: string[] = [];
+    const words = english === undefined ? null : sourceWords(english);
+    const spelling = (letters: string) => (words ? repairSpelling(letters, words) : letters);
     for (const raw of modelOutput.split(/\s+/)) {
       if (!raw) continue;
       if (raw.toLowerCase().startsWith(LETTER_PREFIX)) {
-        const letters = lettersOf(raw);
+        const letters = spelling(lettersOf(raw));
         if (letters && [...letters].every((l) => this.letters.has(l))) glosses.push(LETTER_PREFIX + letters);
         else missing.push(raw.slice(LETTER_PREFIX.length).toLowerCase());
         continue;
@@ -132,7 +186,7 @@ export class GlossRepairer {
         continue;
       }
       // A word with no sign (a name, a technical term) is spelled out rather than lost.
-      const letters = token.replace(/[^A-Z]/g, "");
+      const letters = spelling(token.replace(/[^A-Z]/g, "")) ?? "";
       const spellable =
         letters.length >= MIN_SPELLED && letters.length <= MAX_SPELLED && [...letters].every((l) => this.letters.has(l));
       if (spellable) glosses.push(LETTER_PREFIX + letters);

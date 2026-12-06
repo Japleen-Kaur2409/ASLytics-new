@@ -70,7 +70,7 @@ def main() -> None:
     (out / "fewshot.jsonl").write_text("\n".join(json.dumps(p) for p in fewshot) + "\n")
     (out / "claude_pairs.jsonl").write_text("\n".join(json.dumps(p) for p in pairs) + "\n")
     (out / "sentences.txt").write_text("\n".join(sentences) + "\n")
-    for script in ("kaggle_generate.py", "train.py", "export_onnx.py"):
+    for script in ("kaggle_generate.py", "train.py", "export_onnx.py", "glossdata.py", "metrics.py", "evaluate.py", "normalise_pairs.py"):
         shutil.copy(HERE / script, out / script)
     print(f"{out}: {len(glosses)} signs, {len(core)} core, {len(fewshot)} examples, "
           f"{len(pairs)} Claude pairs, {len(sentences)} sentences to gloss")

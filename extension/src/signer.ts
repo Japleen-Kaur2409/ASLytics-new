@@ -43,7 +43,7 @@ export class Signer {
 
   /** Record the trained model's gloss for a caption; it replaces the fallback from then on. */
   setModelGloss(text: string, modelOutput: string): void {
-    this.cache.set(text, this.build(text, this.repairer.repair(modelOutput), "model"));
+    this.cache.set(text, this.build(text, this.repairer.repair(modelOutput, text), "model"));
   }
 
   hasModelGloss(text: string): boolean {

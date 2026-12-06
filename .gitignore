@@ -28,6 +28,8 @@ training/**/onnx_model/
 training/**/smoke/
 training/**/batch_state.json
 training/**/pairs.jsonl
+training/**/pairs_*.jsonl
+training/**/runs/
 training/**/*.log
 training/**/kaggle_inputs/
 training/**/claude_pairs*.jsonl

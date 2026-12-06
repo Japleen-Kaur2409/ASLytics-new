@@ -82,11 +82,16 @@ const ALIASES: Record<string, string> = {
   THING: "THINGS", HAND: "HANDS", EYE: "EYES", SAY: "TELL", LOOK: "LOOKAT",
 };
 
+// Unknown words are fingerspelled within these lengths: one letter is noise, and a very
+// long word cannot be spelled in the time a caption is on screen.
+const MIN_SPELLED = 2, MAX_SPELLED = 12;
+
 /**
  * The gloss model mostly writes exact dictionary entries, but sometimes a near
  * miss (APPLE1 when only APPLE exists, "Bike"). This maps what it can onto real
- * signs and reports the rest. Fingerspelled words (fs-NAME) are kept as "fs-NAME"
- * when the dictionary has every letter they need, and reported as missing otherwise.
+ * signs. Fingerspelled words (fs-NAME) are kept as "fs-NAME" when the dictionary has
+ * every letter they need, and reported as missing otherwise. Any other word with no
+ * sign is fingerspelled too, if it is a sensible length and its letters are available.
  */
 export class GlossRepairer {
   private vocabulary: Set<string>;
@@ -122,7 +127,15 @@ export class GlossRepairer {
         : ALIASES[token] && this.vocabulary.has(ALIASES[token])
           ? ALIASES[token]
           : this.variants.get(token.replace(/[^A-Z]/g, ""));
-      if (hit) glosses.push(hit);
+      if (hit) {
+        glosses.push(hit);
+        continue;
+      }
+      // A word with no sign (a name, a technical term) is spelled out rather than lost.
+      const letters = token.replace(/[^A-Z]/g, "");
+      const spellable =
+        letters.length >= MIN_SPELLED && letters.length <= MAX_SPELLED && [...letters].every((l) => this.letters.has(l));
+      if (spellable) glosses.push(LETTER_PREFIX + letters);
       else missing.push(raw.toLowerCase());
     }
     return { glosses, missing };

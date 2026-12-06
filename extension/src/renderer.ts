@@ -13,9 +13,9 @@ const TOWARDS_CAMERA = new THREE.Vector3(0, 0, 1);
 
 // Hands and face are drawn larger than life so handshapes and expressions read at overlay size.
 // Each grows about its own anchor (wrist, face centre), so where a hand is stays true.
-const HAND_SCALE = 1.2;
+const HAND_SCALE = 1.6;
 const FACE_SCALE = 1.3;
-const FINGER_RADIUS = 0.03, KNUCKLE_RADIUS = 0.036;
+const FINGER_RADIUS = 0.036, KNUCKLE_RADIUS = 0.044;
 
 // A hand that was never tracked in a clip is stored collapsed onto the wrist (smaller than
 // MIN_HAND_SIZE). It is drawn as a relaxed hand hanging from the forearm, so there are always two.
@@ -90,7 +90,7 @@ export class Renderer {
 
     // Poses are in shoulder widths, centred between the shoulders. The view runs from just above
     // the head down to a hand hanging at rest, and is at least wide enough for both hands.
-    const top = 1.25, bottom = -2.1, minHalfW = 1.3;
+    const top = 1.25, bottom = -2.25, minHalfW = 1.3;
     const halfH = Math.max((top - bottom) / 2, (minHalfW * height) / width), halfW = (halfH * width) / height;
     this.camera = new THREE.OrthographicCamera(-halfW, halfW, halfH, -halfH, 0.1, 20);
     this.camera.position.set(0, (top + bottom) / 2, 6);

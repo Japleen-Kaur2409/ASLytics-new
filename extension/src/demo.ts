@@ -8,7 +8,7 @@ import { Signer, type Signed } from "./signer";
 
 const input = document.querySelector<HTMLInputElement>("#text")!;
 const info = document.querySelector<HTMLDivElement>("#info")!;
-const renderer = new Renderer(360, 420);
+const renderer = new Renderer(320, 400);
 document.querySelector("#stage")!.append(renderer.canvas);
 
 const lexicon = await Lexicon.load("/lexicon/");

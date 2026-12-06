@@ -7,9 +7,9 @@ import { Lexicon } from "./lexicon";
 import { Renderer } from "./renderer";
 import { framePosition, Signer, type Signed } from "./signer";
 
-const WIDTH = 240;
+const WIDTH = 320;
 // Shrink the figure on short windows so the overlay never runs off the top.
-const HEIGHT = Math.max(140, Math.min(280, window.innerHeight - 300));
+const HEIGHT = Math.max(140, Math.min(400, window.innerHeight - 300));
 
 let signer: Signer | null = null;
 let session: Session | null = null;
